@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, User as UserIcon, UtensilsCrossed } from "lucide-react";
+import { ClipboardList, Shield, User as UserIcon, UtensilsCrossed } from "lucide-react";
 import { api, ApiError, getStoredToken, setStoredToken } from "./api";
+import { AdminView } from "./components/AdminView";
 import { CartModal } from "./components/CartModal";
 import { MenuView } from "./components/MenuView";
 import { OrdersView } from "./components/OrdersView";
@@ -8,7 +9,7 @@ import { ProfileView } from "./components/ProfileView";
 import { getInitData, initTelegramApp, triggerHaptic } from "./telegram";
 import type { Address, CartItem, MenuCategory, Order, Product, Restaurant, User } from "./types";
 
-type Tab = "menu" | "orders" | "profile";
+type Tab = "menu" | "orders" | "profile" | "admin";
 
 export function App() {
   const [tab, setTab] = useState<Tab>("menu");
@@ -65,26 +66,30 @@ export function App() {
     }
   }, []);
 
+  const refreshRestaurants = useCallback(async () => {
+    setMenuLoading(true);
+    try {
+      const list = await api.getRestaurants();
+      setRestaurants(list);
+      if (list.length > 0) {
+        const target =
+          (selectedRestaurant && list.find((r) => r.id === selectedRestaurant.id)) || list[0];
+        setSelectedRestaurant(target);
+        await loadMenuForRestaurant(target);
+      } else {
+        setMenuLoading(false);
+      }
+    } catch {
+      setMenuLoading(false);
+    }
+  }, [loadMenuForRestaurant, selectedRestaurant]);
+
   useEffect(() => {
     initTelegramApp();
     void bootstrapAuth();
-
-    void (async () => {
-      setMenuLoading(true);
-      try {
-        const list = await api.getRestaurants();
-        setRestaurants(list);
-        if (list.length > 0) {
-          setSelectedRestaurant(list[0]);
-          await loadMenuForRestaurant(list[0]);
-        } else {
-          setMenuLoading(false);
-        }
-      } catch {
-        setMenuLoading(false);
-      }
-    })();
-  }, [bootstrapAuth, loadMenuForRestaurant]);
+    void refreshRestaurants();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSelectRestaurant = (restaurant: Restaurant) => {
     if (selectedRestaurant?.id === restaurant.id) return;
@@ -176,6 +181,13 @@ export function App() {
             onDevAuth={handleDevAuth}
           />
         )}
+
+        {tab === "admin" && user?.role === "ADMIN" && (
+          <AdminView
+            restaurants={restaurants}
+            onDataChanged={() => void refreshRestaurants()}
+          />
+        )}
       </main>
 
       <CartModal
@@ -191,7 +203,7 @@ export function App() {
         onOrderCreated={handleOrderCreated}
       />
 
-      <nav className="bottom-nav">
+      <nav className={`bottom-nav ${user?.role === "ADMIN" ? "bottom-nav-4" : ""}`}>
         <button
           type="button"
           className={tab === "menu" ? "active" : ""}
@@ -216,6 +228,16 @@ export function App() {
           <UserIcon size={20} />
           <span>Profil</span>
         </button>
+        {user?.role === "ADMIN" && (
+          <button
+            type="button"
+            className={tab === "admin" ? "active" : ""}
+            onClick={() => setTab("admin")}
+          >
+            <Shield size={20} />
+            <span>Admin</span>
+          </button>
+        )}
       </nav>
     </div>
   );

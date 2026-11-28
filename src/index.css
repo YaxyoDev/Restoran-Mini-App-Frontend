@@ -289,6 +289,26 @@ body {
   z-index: 30;
 }
 
+.bottom-nav-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.admin-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.admin-filter-row,
+.admin-courier-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-actions-row {
+  display: flex;
+  gap: 8px;
+}
+
 .bottom-nav button {
   border: none;
   background: transparent;

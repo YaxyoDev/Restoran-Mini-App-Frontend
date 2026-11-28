@@ -1,9 +1,12 @@
 import type {
   Address,
+  Category,
   MenuCategory,
   Order,
+  OrderStatus,
   OrderStatusBrief,
   PaymentMethod,
+  Product,
   Restaurant,
   TokenResponse,
   User,
@@ -139,5 +142,105 @@ export const api = {
     request<Order>(`/orders/${orderId}/cancel`, {
       method: "POST",
       body: JSON.stringify({ reason: reason || null }),
+    }),
+
+  // Admin: Restoran va Menyu
+  createRestaurant: (payload: {
+    name: string;
+    description?: string;
+    phone?: string;
+    open_time?: string;
+    close_time?: string;
+    delivery_fee?: number;
+    min_order_amount?: number;
+    notify_chat_id?: number;
+  }) =>
+    request<Restaurant>("/menu/restaurants", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateRestaurant: (
+    restaurantId: number,
+    payload: Partial<{
+      name: string;
+      description: string;
+      phone: string;
+      is_active: boolean;
+      delivery_fee: number;
+      min_order_amount: number;
+      notify_chat_id: number;
+    }>
+  ) =>
+    request<Restaurant>(`/menu/restaurants/${restaurantId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  getCategories: (restaurantId: number) =>
+    request<Category[]>(`/menu/categories?restaurant_id=${restaurantId}`),
+
+  createCategory: (payload: { restaurant_id: number; name: string; sort_order?: number }) =>
+    request<Category>("/menu/categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteCategory: (categoryId: number) =>
+    request<void>(`/menu/categories/${categoryId}`, { method: "DELETE" }),
+
+  createProduct: (payload: {
+    restaurant_id: number;
+    category_id: number;
+    name: string;
+    description?: string;
+    price: number;
+    image_url?: string;
+    is_available?: boolean;
+  }) =>
+    request<Product>("/menu/products", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateProduct: (
+    productId: number,
+    payload: Partial<{ name: string; description: string; price: number; is_available: boolean }>
+  ) =>
+    request<Product>(`/menu/products/${productId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  toggleProductAvailability: (productId: number, isAvailable: boolean) =>
+    request<Product>(`/menu/products/${productId}/availability`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_available: isAvailable }),
+    }),
+
+  deleteProduct: (productId: number) =>
+    request<void>(`/menu/products/${productId}`, { method: "DELETE" }),
+
+  // Admin: Buyurtmalar
+  getStaffOrders: (restaurantId: number, status?: OrderStatus, limit = 50, offset = 0) => {
+    const params = new URLSearchParams({
+      restaurant_id: String(restaurantId),
+      limit: String(limit),
+      offset: String(offset),
+    });
+    if (status) params.set("status", status);
+    return request<Order[]>(`/orders/staff/list?${params.toString()}`);
+  },
+
+  updateOrderStatus: (orderId: number, status: OrderStatus, reason?: string) =>
+    request<Order>(`/orders/${orderId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason: reason || null }),
+    }),
+
+  assignCourier: (orderId: number, courierId: number) =>
+    request<Order>(`/orders/${orderId}/assign-courier`, {
+      method: "POST",
+      body: JSON.stringify({ courier_id: courierId }),
     }),
 };

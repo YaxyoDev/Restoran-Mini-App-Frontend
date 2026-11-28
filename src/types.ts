@@ -62,6 +62,14 @@ export interface Product {
   sort_order: number;
 }
 
+export interface Category {
+  id: number;
+  restaurant_id: number;
+  name: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
 export interface MenuCategory {
   id: number;
   restaurant_id: number;
