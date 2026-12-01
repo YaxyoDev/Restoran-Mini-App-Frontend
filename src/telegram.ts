@@ -33,6 +33,8 @@ export function getTelegramWebApp(): TelegramWebApp | null {
 
 export function initTelegramApp(): void {
   const tg = getTelegramWebApp();
+  const scheme = tg?.colorScheme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", scheme);
   if (!tg) return;
   tg.ready();
   tg.expand();

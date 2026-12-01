@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, Store, Trash2, UtensilsCrossed } from "lucide-react";
+import { Plus, RefreshCw, Trash2, UtensilsCrossed } from "lucide-react";
 import { api, ApiError } from "../api";
 import { triggerHaptic } from "../telegram";
 import type { MenuCategory, Order, OrderStatus, Restaurant } from "../types";
@@ -10,7 +10,7 @@ interface AdminViewProps {
   onDataChanged: () => void;
 }
 
-type AdminSection = "orders" | "menu" | "restaurant";
+type AdminSection = "orders" | "menu";
 
 const NEXT_STATUS_ACTIONS: Partial<Record<OrderStatus, { label: string; next: OrderStatus }[]>> = {
   NEW: [
@@ -29,7 +29,7 @@ const NEXT_STATUS_ACTIONS: Partial<Record<OrderStatus, { label: string; next: Or
 };
 
 export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
-  const [section, setSection] = useState<AdminSection>(restaurant ? "orders" : "restaurant");
+  const [section, setSection] = useState<AdminSection>("orders");
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
@@ -47,24 +47,6 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
   const [prodPrice, setProdPrice] = useState("");
   const [prodDesc, setProdDesc] = useState("");
   const [prodImg, setProdImg] = useState("");
-
-  // Single Restaurant state
-  const [restName, setRestName] = useState(restaurant?.name ?? "");
-  const [restDesc, setRestDesc] = useState(restaurant?.description ?? "");
-  const [restPhone, setRestPhone] = useState(restaurant?.phone ?? "");
-  const [restFee, setRestFee] = useState(String(restaurant?.delivery_fee ?? 10000));
-  const [restMin, setRestMin] = useState(String(restaurant?.min_order_amount ?? 30000));
-  const [restNotifyChatId, setRestNotifyChatId] = useState("");
-
-  useEffect(() => {
-    if (restaurant) {
-      setRestName(restaurant.name);
-      setRestDesc(restaurant.description ?? "");
-      setRestPhone(restaurant.phone ?? "");
-      setRestFee(String(restaurant.delivery_fee));
-      setRestMin(String(restaurant.min_order_amount));
-    }
-  }, [restaurant]);
 
   const loadStaffOrders = useCallback(async () => {
     if (!restaurant) return;
@@ -99,7 +81,7 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
   useEffect(() => {
     if (section === "orders") {
       void loadStaffOrders();
-    } else if (section === "menu") {
+    } else {
       void loadMenu();
     }
   }, [section, loadStaffOrders, loadMenu]);
@@ -135,33 +117,6 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
     } catch (err) {
       triggerHaptic("error");
       setError(err instanceof ApiError ? err.message : "Kuryer biriktirishda xatolik");
-    }
-  };
-
-  const handleSaveRestaurant = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setInfoMsg(null);
-    try {
-      const payload = {
-        name: restName.trim(),
-        description: restDesc.trim() || undefined,
-        phone: restPhone.trim() || undefined,
-        delivery_fee: Number(restFee) || 0,
-        min_order_amount: Number(restMin) || 0,
-        notify_chat_id: restNotifyChatId.trim() ? Number(restNotifyChatId.trim()) : undefined,
-      };
-      if (restaurant) {
-        await api.updateRestaurant(restaurant.id, payload);
-        setInfoMsg("Restoran ma'lumotlari yangilandi.");
-      } else {
-        await api.createRestaurant(payload);
-        setInfoMsg("Restoran muvaffaqiyatli yaratildi.");
-      }
-      triggerHaptic("success");
-      onDataChanged();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Saqlashda xatolik");
     }
   };
 
@@ -243,7 +198,7 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
         <h2>Boshqaruv paneli</h2>
       </div>
 
-      <div className="segmented admin-tabs">
+      <div className="segmented">
         <button
           type="button"
           className={section === "orders" ? "active" : ""}
@@ -257,13 +212,6 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
           onClick={() => setSection("menu")}
         >
           Menyu
-        </button>
-        <button
-          type="button"
-          className={section === "restaurant" ? "active" : ""}
-          onClick={() => setSection("restaurant")}
-        >
-          Restoran
         </button>
       </div>
 
@@ -290,14 +238,9 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
             </button>
           </div>
 
-          {!restaurant ? (
+          {orders.length === 0 ? (
             <div className="empty-state">
-              <Store size={36} />
-              <p>Avval "Restoran" bo'limida restoraningizni sozlang.</p>
-            </div>
-          ) : orders.length === 0 ? (
-            <div className="empty-state">
-              <p>Buyurtmalar topilmadi.</p>
+              <p>Hozircha buyurtmalar yo'q.</p>
             </div>
           ) : (
             orders.map((order) => {
@@ -389,7 +332,7 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
           {!restaurant ? (
             <div className="empty-state">
               <UtensilsCrossed size={36} />
-              <p>Avval "Restoran" bo'limida restoraningizni yarating.</p>
+              <p>Ma'lumotlar yuklanmoqda...</p>
             </div>
           ) : (
             <>
@@ -502,72 +445,6 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
               ))}
             </>
           )}
-        </div>
-      )}
-
-      {section === "restaurant" && (
-        <div className="card stack-form">
-          <h3>{restaurant ? "Restoran sozlamalari" : "Restoran yaratish"}</h3>
-          <form onSubmit={handleSaveRestaurant} className="stack-form">
-            <div className="form-group">
-              <label>Restoran nomi</label>
-              <input
-                type="text"
-                placeholder="Masalan: Osh Markazi"
-                value={restName}
-                onChange={(e) => setRestName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Tavsif (ixtiyoriy)</label>
-              <input
-                type="text"
-                placeholder="Milliy va yevropa taomlari"
-                value={restDesc}
-                onChange={(e) => setRestDesc(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Telefon (ixtiyoriy)</label>
-              <input
-                type="tel"
-                placeholder="+998901234567"
-                value={restPhone}
-                onChange={(e) => setRestPhone(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Yetkazib berish narxi (so'm)</label>
-              <input
-                type="number"
-                min={0}
-                value={restFee}
-                onChange={(e) => setRestFee(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Minimal buyurtma summasi (so'm)</label>
-              <input
-                type="number"
-                min={0}
-                value={restMin}
-                onChange={(e) => setRestMin(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Buyurtma xabarlari uchun Telegram chat ID (ixtiyoriy)</label>
-              <input
-                type="number"
-                placeholder="-100123456789"
-                value={restNotifyChatId}
-                onChange={(e) => setRestNotifyChatId(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="btn-primary">
-              {restaurant ? "O'zgarishlarni saqlash" : "Restoranni ishga tushirish"}
-            </button>
-          </form>
         </div>
       )}
     </div>
