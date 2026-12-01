@@ -1,8 +1,15 @@
 import { useState } from "react";
-import { MapPin, Plus, Star, Trash2, User as UserIcon } from "lucide-react";
+import { CreditCard, MapPin, Plus, Star, Trash2, User as UserIcon } from "lucide-react";
 import { api, ApiError } from "../api";
 import { triggerHaptic } from "../telegram";
 import type { Address, User } from "../types";
+import {
+  addSavedCard,
+  formatCardInput,
+  loadSavedCards,
+  removeSavedCard,
+  type SavedCard,
+} from "../utils/cards";
 
 interface ProfileViewProps {
   user: User | null;
@@ -28,6 +35,11 @@ export function ProfileView({
   const [newTitle, setNewTitle] = useState("");
   const [newAddrText, setNewAddrText] = useState("");
   const [addingAddr, setAddingAddr] = useState(false);
+
+  const [cards, setCards] = useState<SavedCard[]>(() => loadSavedCards());
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardLabel, setCardLabel] = useState("");
+  const [cardErr, setCardErr] = useState<string | null>(null);
 
   const [devInput, setDevInput] = useState("");
   const [devMode, setDevMode] = useState<"initData" | "jwt">("initData");
@@ -126,6 +138,26 @@ export function ProfileView({
     await api.deleteAddress(id);
     triggerHaptic("light");
     onAddressesChanged();
+  };
+
+  const handleAddCard = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCardErr(null);
+    try {
+      addSavedCard(cardNumber, cardLabel);
+      setCards(loadSavedCards());
+      setCardNumber("");
+      setCardLabel("");
+      triggerHaptic("success");
+    } catch (err) {
+      triggerHaptic("error");
+      setCardErr(err instanceof Error ? err.message : "Karta qo'shishda xatolik");
+    }
+  };
+
+  const handleDeleteCard = (id: string) => {
+    setCards(removeSavedCard(id));
+    triggerHaptic("light");
   };
 
   return (
@@ -232,6 +264,57 @@ export function ProfileView({
           </div>
           <button type="submit" className="btn-secondary" disabled={addingAddr}>
             <Plus size={16} /> Manzil qo'shish
+          </button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginBottom: 10 }}>To'lov kartalari</h3>
+
+        {cards.length === 0 ? (
+          <p className="muted">Saqlangan kartalar yo'q.</p>
+        ) : (
+          <div className="address-list">
+            {cards.map((card) => (
+              <div key={card.id} className="address-row">
+                <div className="address-info">
+                  <div className="address-title">
+                    <CreditCard size={14} />
+                    <span>{card.label}</span>
+                  </div>
+                  <div className="muted">{card.masked}</div>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn danger"
+                  title="O'chirish"
+                  onClick={() => handleDeleteCard(card.id)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleAddCard} className="stack-form" style={{ marginTop: 14 }}>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="8600 0000 0000 0000"
+            value={cardNumber}
+            onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
+            required
+          />
+          <input
+            type="text"
+            placeholder="Karta nomi (ixtiyoriy, masalan: Humo)"
+            value={cardLabel}
+            onChange={(e) => setCardLabel(e.target.value)}
+          />
+          {cardErr && <div className="error-banner">{cardErr}</div>}
+          <button type="submit" className="btn-secondary">
+            <Plus size={16} /> Karta qo'shish
           </button>
         </form>
       </div>

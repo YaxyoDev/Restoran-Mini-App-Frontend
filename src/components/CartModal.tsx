@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { CreditCard, Minus, Plus, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../api";
 import { triggerHaptic } from "../telegram";
-import type { Address, CartItem, Order, Restaurant, User } from "../types";
+import type { Address, CartItem, Order, PaymentMethod, Restaurant, User } from "../types";
+import { addSavedCard, formatCardInput, loadSavedCards, type SavedCard } from "../utils/cards";
 import { formatPrice } from "../utils/format";
 
 interface CartModalProps {
@@ -36,6 +37,13 @@ export function CartModal({
   );
   const [customAddress, setCustomAddress] = useState("");
   const [phone, setPhone] = useState(user?.phone ?? "");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
+  const [cards, setCards] = useState<SavedCard[]>(() => loadSavedCards());
+  const [selectedCardId, setSelectedCardId] = useState<string>(
+    () => loadSavedCards()[0]?.id ?? "new"
+  );
+  const [newCardNumber, setNewCardNumber] = useState("");
+  const [newCardLabel, setNewCardLabel] = useState("");
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,16 +85,35 @@ export function CartModal({
       return;
     }
 
+    let finalComment = comment.trim();
+    if (paymentMethod === "CARD_ONLINE") {
+      let chosenCard = cards.find((c) => c.id === selectedCardId);
+      if (!chosenCard || selectedCardId === "new") {
+        try {
+          chosenCard = addSavedCard(newCardNumber, newCardLabel);
+          setCards(loadSavedCards());
+          setSelectedCardId(chosenCard.id);
+          setNewCardNumber("");
+          setNewCardLabel("");
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Karta raqami noto'g'ri.");
+          return;
+        }
+      }
+      const cardNote = `Karta: ${chosenCard.label} (${chosenCard.masked})`;
+      finalComment = finalComment ? `${cardNote} | ${finalComment}` : cardNote;
+    }
+
     setSubmitting(true);
     try {
       const order = await api.createOrder({
         restaurant_id: restaurant.id,
         items: items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
-        payment_method: "CASH",
+        payment_method: paymentMethod,
         address_id: useSavedAddress ? selectedAddressId : undefined,
         address_text: useSavedAddress ? undefined : customAddress.trim(),
         phone: effectivePhone,
-        comment: comment.trim() || undefined,
+        comment: finalComment || undefined,
       });
       triggerHaptic("success");
       onClearCart();
@@ -198,6 +225,65 @@ export function CartModal({
               required
             />
           </div>
+
+          <div className="form-group">
+            <label>To'lov turi</label>
+            <div className="segmented">
+              <button
+                type="button"
+                className={paymentMethod === "CASH" ? "active" : ""}
+                onClick={() => setPaymentMethod("CASH")}
+              >
+                Naqd pul
+              </button>
+              <button
+                type="button"
+                className={paymentMethod === "CARD_ONLINE" ? "active" : ""}
+                onClick={() => setPaymentMethod("CARD_ONLINE")}
+              >
+                Karta bilan
+              </button>
+            </div>
+          </div>
+
+          {paymentMethod === "CARD_ONLINE" && (
+            <div className="form-group">
+              <label>To'lov kartasi</label>
+              {cards.length > 0 && (
+                <select
+                  value={selectedCardId}
+                  onChange={(e) => setSelectedCardId(e.target.value)}
+                >
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label} — {c.masked}
+                    </option>
+                  ))}
+                  <option value="new">+ Yangi karta qo'shish</option>
+                </select>
+              )}
+              {(cards.length === 0 || selectedCardId === "new") && (
+                <div className="stack-form">
+                  <div className="search-box" style={{ padding: "8px 12px" }}>
+                    <CreditCard size={16} />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="8600 0000 0000 0000"
+                      value={newCardNumber}
+                      onChange={(e) => setNewCardNumber(formatCardInput(e.target.value))}
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Karta nomi (ixtiyoriy, masalan: Uzcard)"
+                    value={newCardLabel}
+                    onChange={(e) => setNewCardLabel(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="form-group">
             <label>Izoh (ixtiyoriy)</label>
