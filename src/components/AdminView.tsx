@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, Trash2, UtensilsCrossed } from "lucide-react";
-import { api, ApiError } from "../api";
+import { Check, ImagePlus, Pencil, Plus, RefreshCw, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { api, ApiError, resolveMediaUrl } from "../api";
 import { triggerHaptic } from "../telegram";
-import type { MenuCategory, Order, OrderStatus, Restaurant } from "../types";
+import type { MenuCategory, Order, OrderStatus, Product, Restaurant } from "../types";
 import { formatDateTime, formatPrice, ORDER_STATUS_META } from "../utils/format";
 
 interface AdminViewProps {
@@ -42,11 +42,25 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
   // Menu state
   const [menuCategories, setMenuCategories] = useState<MenuCategory[]>([]);
   const [catName, setCatName] = useState("");
+  const [editingCatId, setEditingCatId] = useState<number | null>(null);
+  const [editingCatName, setEditingCatName] = useState("");
+
+  // Create Product state
   const [prodCatId, setProdCatId] = useState<number>(0);
   const [prodName, setProdName] = useState("");
   const [prodPrice, setProdPrice] = useState("");
   const [prodDesc, setProdDesc] = useState("");
-  const [prodImg, setProdImg] = useState("");
+  const [prodImgUrl, setProdImgUrl] = useState<string | null>(null);
+  const [uploadingImg, setUploadingImg] = useState(false);
+
+  // Edit Product state
+  const [editingProdId, setEditingProdId] = useState<number | null>(null);
+  const [editProdCatId, setEditProdCatId] = useState<number>(0);
+  const [editProdName, setEditProdName] = useState("");
+  const [editProdPrice, setEditProdPrice] = useState("");
+  const [editProdDesc, setEditProdDesc] = useState("");
+  const [editProdImgUrl, setEditProdImgUrl] = useState<string | null>(null);
+  const [editUploadingImg, setEditUploadingImg] = useState(false);
 
   const loadStaffOrders = useCallback(async () => {
     if (!restaurant) return;
@@ -68,7 +82,7 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
   const loadMenu = useCallback(async () => {
     if (!restaurant) return;
     try {
-      const data = await api.getRestaurantMenu(restaurant.id);
+      const data = await api.getAdminMenu(restaurant.id);
       setMenuCategories(data);
       if (data.length > 0 && !data.some((c) => c.id === prodCatId)) {
         setProdCatId(data[0].id);
@@ -81,9 +95,13 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
   useEffect(() => {
     if (section === "orders") {
       void loadStaffOrders();
-    } else {
-      void loadMenu();
+      const timer = window.setInterval(() => {
+        void loadStaffOrders();
+      }, 10000);
+      return () => window.clearInterval(timer);
     }
+    void loadMenu();
+    return undefined;
   }, [section, loadStaffOrders, loadMenu]);
 
   const handleOrderStatus = async (orderId: number, next: OrderStatus) => {
@@ -98,7 +116,7 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
     } catch (err) {
       triggerHaptic("error");
-      setError(err instanceof ApiError ? err.message : "Statusni o'zgartirib bo'lmadi");
+      setError(err instanceof ApiError ? err.message : "Statusni o'zgartirib bo'lmaydi");
     }
   };
 
@@ -135,6 +153,20 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
     }
   };
 
+  const handleSaveCategoryEdit = async (categoryId: number) => {
+    if (!editingCatName.trim()) return;
+    setError(null);
+    try {
+      await api.updateCategory(categoryId, { name: editingCatName.trim() });
+      setEditingCatId(null);
+      triggerHaptic("success");
+      await loadMenu();
+      onDataChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Kategoriyani tahrirlashda xatolik");
+    }
+  };
+
   const handleDeleteCategory = async (categoryId: number) => {
     setError(null);
     try {
@@ -144,6 +176,26 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
       onDataChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Kategoriyani o'chirishda xatolik");
+    }
+  };
+
+  const handleFileUpload = async (
+    file: File | undefined,
+    setUrl: (url: string) => void,
+    setBusy: (b: boolean) => void
+  ) => {
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await api.uploadImage(file);
+      setUrl(res.image_url);
+      triggerHaptic("success");
+    } catch (err) {
+      triggerHaptic("error");
+      setError(err instanceof ApiError ? err.message : "Rasm yuklashda xatolik");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -158,17 +210,46 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
         name: prodName.trim(),
         price: Number(prodPrice) || 0,
         description: prodDesc.trim() || undefined,
-        image_url: prodImg.trim() || undefined,
+        image_url: prodImgUrl || undefined,
       });
       setProdName("");
       setProdPrice("");
       setProdDesc("");
-      setProdImg("");
+      setProdImgUrl(null);
       triggerHaptic("success");
       await loadMenu();
       onDataChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Mahsulot qo'shishda xatolik");
+    }
+  };
+
+  const startEditProduct = (p: Product) => {
+    setEditingProdId(p.id);
+    setEditProdCatId(p.category_id);
+    setEditProdName(p.name);
+    setEditProdPrice(String(p.price));
+    setEditProdDesc(p.description ?? "");
+    setEditProdImgUrl(p.image_url);
+  };
+
+  const handleSaveProductEdit = async (productId: number) => {
+    if (!editProdName.trim()) return;
+    setError(null);
+    try {
+      await api.updateProduct(productId, {
+        category_id: editProdCatId,
+        name: editProdName.trim(),
+        price: Number(editProdPrice) || 0,
+        description: editProdDesc.trim() || undefined,
+        image_url: editProdImgUrl ?? undefined,
+      });
+      setEditingProdId(null);
+      triggerHaptic("success");
+      await loadMenu();
+      onDataChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Taomni tahrirlashda xatolik");
     }
   };
 
@@ -238,7 +319,9 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
             </button>
           </div>
 
-          {orders.length === 0 ? (
+          {ordersLoading && orders.length === 0 ? (
+            <div className="loading-box">Buyurtmalar yuklanmoqda...</div>
+          ) : orders.length === 0 ? (
             <div className="empty-state">
               <p>Hozircha buyurtmalar yo'q.</p>
             </div>
@@ -270,7 +353,7 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
                   </div>
                   <div className="order-meta-list">
                     <div>
-                      <strong>Jami:</strong> {formatPrice(order.total)} ({order.payment_method})
+                      <strong>Jami:</strong> {formatPrice(order.total)}
                     </div>
                     <div>
                       <strong>Tel:</strong> {order.phone}
@@ -387,13 +470,36 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
                       value={prodDesc}
                       onChange={(e) => setProdDesc(e.target.value)}
                     />
-                    <input
-                      type="url"
-                      placeholder="Rasm URL (ixtiyoriy)"
-                      value={prodImg}
-                      onChange={(e) => setProdImg(e.target.value)}
-                    />
-                    <button type="submit" className="btn-primary">
+                    <label className="file-upload-btn">
+                      <ImagePlus size={18} />
+                      <span>
+                        {uploadingImg
+                          ? "Rasm yuklanmoqda..."
+                          : prodImgUrl
+                            ? "Rasm yuklandi (almashtirish)"
+                            : "Rasm tanlash (fayl)"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        hidden
+                        onChange={(e) =>
+                          void handleFileUpload(
+                            e.target.files?.[0],
+                            setProdImgUrl,
+                            setUploadingImg
+                          )
+                        }
+                      />
+                    </label>
+                    {prodImgUrl && (
+                      <img
+                        src={resolveMediaUrl(prodImgUrl)!}
+                        alt="Preview"
+                        className="upload-preview"
+                      />
+                    )}
+                    <button type="submit" className="btn-primary" disabled={uploadingImg}>
                       Taom qo'shish
                     </button>
                   </form>
@@ -402,44 +508,168 @@ export function AdminView({ restaurant, onDataChanged }: AdminViewProps) {
 
               {menuCategories.map((cat) => (
                 <div key={cat.id} className="card stack-form">
-                  <div className="page-header-row">
-                    <strong>{cat.name}</strong>
-                    <button
-                      type="button"
-                      className="icon-btn danger"
-                      onClick={() => void handleDeleteCategory(cat.id)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
+                  {editingCatId === cat.id ? (
+                    <div className="admin-courier-row">
+                      <input
+                        type="text"
+                        value={editingCatName}
+                        onChange={(e) => setEditingCatName(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => void handleSaveCategoryEdit(cat.id)}
+                      >
+                        <Check size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        onClick={() => setEditingCatId(null)}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="page-header-row">
+                      <strong>{cat.name}</strong>
+                      <div className="address-actions">
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => {
+                            setEditingCatId(cat.id);
+                            setEditingCatName(cat.name);
+                          }}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          onClick={() => void handleDeleteCategory(cat.id)}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {cat.products.length === 0 ? (
                     <div className="muted">Taomlar yo'q</div>
                   ) : (
-                    cat.products.map((p) => (
-                      <div key={p.id} className="address-row">
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
-                          <div className="muted">{formatPrice(p.price)}</div>
-                        </div>
-                        <div className="address-actions">
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ padding: "5px 10px", fontSize: 12 }}
-                            onClick={() => void handleToggleProduct(p.id, p.is_available)}
+                    cat.products.map((p) =>
+                      editingProdId === p.id ? (
+                        <div key={p.id} className="address-row stack-form" style={{ alignItems: "stretch" }}>
+                          <select
+                            value={editProdCatId}
+                            onChange={(e) => setEditProdCatId(Number(e.target.value))}
                           >
-                            {p.is_available ? "Sotuvda" : "Tugagan"}
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn danger"
-                            onClick={() => void handleDeleteProduct(p.id)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                            {menuCategories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            value={editProdName}
+                            onChange={(e) => setEditProdName(e.target.value)}
+                            placeholder="Taom nomi"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            value={editProdPrice}
+                            onChange={(e) => setEditProdPrice(e.target.value)}
+                            placeholder="Narxi"
+                          />
+                          <input
+                            type="text"
+                            value={editProdDesc}
+                            onChange={(e) => setEditProdDesc(e.target.value)}
+                            placeholder="Tavsif"
+                          />
+                          <label className="file-upload-btn">
+                            <ImagePlus size={16} />
+                            <span>
+                              {editUploadingImg ? "Yuklanmoqda..." : "Yangi rasm yuklash"}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              hidden
+                              onChange={(e) =>
+                                void handleFileUpload(
+                                  e.target.files?.[0],
+                                  (u) => setEditProdImgUrl(u),
+                                  setEditUploadingImg
+                                )
+                              }
+                            />
+                          </label>
+                          <div className="admin-actions-row">
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ flex: 1, padding: "8px" }}
+                              disabled={editUploadingImg}
+                              onClick={() => void handleSaveProductEdit(p.id)}
+                            >
+                              Saqlash
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ flex: 1, padding: "8px" }}
+                              onClick={() => setEditingProdId(null)}
+                            >
+                              Bekor qilish
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      ) : (
+                        <div key={p.id} className="address-row">
+                          <div className="admin-prod-left">
+                            {resolveMediaUrl(p.image_url) && (
+                              <img
+                                src={resolveMediaUrl(p.image_url)!}
+                                alt={p.name}
+                                className="admin-prod-thumb"
+                              />
+                            )}
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
+                              <div className="muted">{formatPrice(p.price)}</div>
+                            </div>
+                          </div>
+                          <div className="address-actions">
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: "5px 9px", fontSize: 12 }}
+                              onClick={() => void handleToggleProduct(p.id, p.is_available)}
+                            >
+                              {p.is_available ? "Sotuvda" : "Tugagan"}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              onClick={() => startEditProduct(p)}
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn danger"
+                              onClick={() => void handleDeleteProduct(p.id)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    )
                   )}
                 </div>
               ))}

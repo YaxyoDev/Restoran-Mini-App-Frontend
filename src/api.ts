@@ -15,6 +15,13 @@ import type {
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const TOKEN_KEY = "restoran_jwt";
 
+export function resolveMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (url.startsWith("/")) return `${API_BASE}${url}`;
+  return url;
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -37,7 +44,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) {
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   const token = getStoredToken();
@@ -116,6 +123,9 @@ export const api = {
   getRestaurantMenu: (restaurantId: number) =>
     request<MenuCategory[]>(`/menu/restaurants/${restaurantId}/full`),
 
+  getAdminMenu: (restaurantId: number) =>
+    request<MenuCategory[]>(`/menu/restaurants/${restaurantId}/admin-full`),
+
   createOrder: (payload: {
     restaurant_id: number;
     items: { product_id: number; quantity: number }[];
@@ -186,8 +196,26 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateCategory: (
+    categoryId: number,
+    payload: Partial<{ name: string; sort_order: number; is_active: boolean }>
+  ) =>
+    request<Category>(`/menu/categories/${categoryId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
   deleteCategory: (categoryId: number) =>
     request<void>(`/menu/categories/${categoryId}`, { method: "DELETE" }),
+
+  uploadImage: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return request<{ image_url: string }>("/menu/upload-image", {
+      method: "POST",
+      body: formData,
+    });
+  },
 
   createProduct: (payload: {
     restaurant_id: number;
@@ -205,7 +233,14 @@ export const api = {
 
   updateProduct: (
     productId: number,
-    payload: Partial<{ name: string; description: string; price: number; is_available: boolean }>
+    payload: Partial<{
+      category_id: number;
+      name: string;
+      description: string;
+      price: number;
+      image_url: string;
+      is_available: boolean;
+    }>
   ) =>
     request<Product>(`/menu/products/${productId}`, {
       method: "PATCH",

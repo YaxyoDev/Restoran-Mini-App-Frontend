@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Minus, Plus, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../api";
 import { triggerHaptic } from "../telegram";
-import type { Address, CartItem, Order, PaymentMethod, Restaurant, User } from "../types";
+import type { Address, CartItem, Order, Restaurant, User } from "../types";
 import { formatPrice } from "../utils/format";
 
 interface CartModalProps {
@@ -36,7 +36,6 @@ export function CartModal({
   );
   const [customAddress, setCustomAddress] = useState("");
   const [phone, setPhone] = useState(user?.phone ?? "");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +82,7 @@ export function CartModal({
       const order = await api.createOrder({
         restaurant_id: restaurant.id,
         items: items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
-        payment_method: paymentMethod,
+        payment_method: "CASH",
         address_id: useSavedAddress ? selectedAddressId : undefined,
         address_text: useSavedAddress ? undefined : customAddress.trim(),
         phone: effectivePhone,
@@ -198,26 +197,6 @@ export function CartModal({
               onChange={(e) => setPhone(e.target.value)}
               required
             />
-          </div>
-
-          <div className="form-group">
-            <label>To'lov turi</label>
-            <div className="segmented">
-              <button
-                type="button"
-                className={paymentMethod === "CASH" ? "active" : ""}
-                onClick={() => setPaymentMethod("CASH")}
-              >
-                Naqd pul
-              </button>
-              <button
-                type="button"
-                className={paymentMethod === "CARD_ONLINE" ? "active" : ""}
-                onClick={() => setPaymentMethod("CARD_ONLINE")}
-              >
-                Onlayn karta
-              </button>
-            </div>
           </div>
 
           <div className="form-group">

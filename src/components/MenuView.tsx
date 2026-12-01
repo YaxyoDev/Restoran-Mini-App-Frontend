@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Clock, Minus, Plus, Search, ShoppingBag, Store, Truck, UtensilsCrossed } from "lucide-react";
+import { resolveMediaUrl } from "../api";
 import type { CartItem, MenuCategory, Product, Restaurant } from "../types";
 import { formatPrice } from "../utils/format";
 
@@ -146,9 +147,9 @@ export function MenuView({
                   return (
                     <article key={product.id} className="product-card">
                       <div className="product-img-wrap">
-                        {product.image_url ? (
+                        {resolveMediaUrl(product.image_url) ? (
                           <img
-                            src={product.image_url}
+                            src={resolveMediaUrl(product.image_url)!}
                             alt={product.name}
                             className="product-img"
                             loading="lazy"
