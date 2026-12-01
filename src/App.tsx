@@ -17,8 +17,7 @@ export function App() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
+  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
 
@@ -56,47 +55,31 @@ export function App() {
     }
   }, [loadAddresses]);
 
-  const loadMenuForRestaurant = useCallback(async (restaurant: Restaurant) => {
+  const loadRestaurantAndMenu = useCallback(async () => {
     setMenuLoading(true);
     try {
-      const full = await api.getRestaurantMenu(restaurant.id);
-      setCategories(full);
+      const list = await api.getRestaurants();
+      const single = list[0] ?? null;
+      setRestaurant(single);
+      if (single) {
+        const full = await api.getRestaurantMenu(single.id);
+        setCategories(full);
+      } else {
+        setCategories([]);
+      }
+    } catch {
+      setRestaurant(null);
+      setCategories([]);
     } finally {
       setMenuLoading(false);
     }
   }, []);
 
-  const refreshRestaurants = useCallback(async () => {
-    setMenuLoading(true);
-    try {
-      const list = await api.getRestaurants();
-      setRestaurants(list);
-      if (list.length > 0) {
-        const target =
-          (selectedRestaurant && list.find((r) => r.id === selectedRestaurant.id)) || list[0];
-        setSelectedRestaurant(target);
-        await loadMenuForRestaurant(target);
-      } else {
-        setMenuLoading(false);
-      }
-    } catch {
-      setMenuLoading(false);
-    }
-  }, [loadMenuForRestaurant, selectedRestaurant]);
-
   useEffect(() => {
     initTelegramApp();
     void bootstrapAuth();
-    void refreshRestaurants();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleSelectRestaurant = (restaurant: Restaurant) => {
-    if (selectedRestaurant?.id === restaurant.id) return;
-    setSelectedRestaurant(restaurant);
-    setCart({});
-    void loadMenuForRestaurant(restaurant);
-  };
+    void loadRestaurantAndMenu();
+  }, [bootstrapAuth, loadRestaurantAndMenu]);
 
   const handleAddToCart = (product: Product) => {
     triggerHaptic("light");
@@ -153,9 +136,7 @@ export function App() {
       <main className="app-main">
         {tab === "menu" && (
           <MenuView
-            restaurants={restaurants}
-            selectedRestaurant={selectedRestaurant}
-            onSelectRestaurant={handleSelectRestaurant}
+            restaurant={restaurant}
             categories={categories}
             loading={menuLoading}
             cart={cart}
@@ -184,8 +165,8 @@ export function App() {
 
         {tab === "admin" && user?.role === "ADMIN" && (
           <AdminView
-            restaurants={restaurants}
-            onDataChanged={() => void refreshRestaurants()}
+            restaurant={restaurant}
+            onDataChanged={() => void loadRestaurantAndMenu()}
           />
         )}
       </main>
@@ -193,7 +174,7 @@ export function App() {
       <CartModal
         open={cartOpen}
         onClose={() => setCartOpen(false)}
-        restaurant={selectedRestaurant}
+        restaurant={restaurant}
         cart={cart}
         onAdd={handleAddToCart}
         onRemove={handleRemoveFromCart}

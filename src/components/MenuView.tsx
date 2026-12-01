@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
-import { Minus, Plus, Search, ShoppingBag, Store, UtensilsCrossed, Clock } from "lucide-react";
+import { Clock, Minus, Plus, Search, ShoppingBag, Store, Truck, UtensilsCrossed } from "lucide-react";
 import type { CartItem, MenuCategory, Product, Restaurant } from "../types";
 import { formatPrice } from "../utils/format";
 
 interface MenuViewProps {
-  restaurants: Restaurant[];
-  selectedRestaurant: Restaurant | null;
-  onSelectRestaurant: (restaurant: Restaurant) => void;
+  restaurant: Restaurant | null;
   categories: MenuCategory[];
   loading: boolean;
   cart: Record<number, CartItem>;
@@ -16,9 +14,7 @@ interface MenuViewProps {
 }
 
 export function MenuView({
-  restaurants,
-  selectedRestaurant,
-  onSelectRestaurant,
+  restaurant,
   categories,
   loading,
   cart,
@@ -56,65 +52,55 @@ export function MenuView({
       .filter((c) => c.products.length > 0);
   }, [categories, activeCategoryId, search]);
 
-  if (restaurants.length === 0 && !loading) {
+  if (!restaurant && !loading) {
     return (
       <div className="empty-state">
-        <Store size={40} />
-        <p>Hozircha faol restoranlar mavjud emas.</p>
+        <Store size={42} />
+        <p>Restoran hali sozlanmagan. Admin bo'limidan restoran qo'shing.</p>
       </div>
     );
   }
 
   return (
     <div className="page-content">
-      {restaurants.length > 1 && (
-        <div className="restaurant-strip">
-          {restaurants.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className={`chip ${selectedRestaurant?.id === r.id ? "chip-active" : ""}`}
-              onClick={() => {
-                setActiveCategoryId("all");
-                onSelectRestaurant(r);
-              }}
-            >
-              {r.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {selectedRestaurant && (
-        <div className="restaurant-banner">
-          <div className="restaurant-banner-top">
+      {restaurant && (
+        <div className="hero-card">
+          <div className="hero-top">
             <div>
-              <h2>{selectedRestaurant.name}</h2>
-              {selectedRestaurant.description && (
-                <p className="muted">{selectedRestaurant.description}</p>
+              <div className="hero-title">{restaurant.name}</div>
+              {restaurant.description && (
+                <div className="hero-desc">{restaurant.description}</div>
               )}
             </div>
+            <span className="hero-badge">
+              {restaurant.is_active ? "Ochiq" : "Yopiq"}
+            </span>
           </div>
-          <div className="restaurant-meta">
-            <span>
-              <Clock size={14} />{" "}
-              {selectedRestaurant.open_time && selectedRestaurant.close_time
-                ? `${selectedRestaurant.open_time.slice(0, 5)}–${selectedRestaurant.close_time.slice(0, 5)}`
+          <div className="hero-meta">
+            <span className="hero-pill">
+              <Clock size={13} />
+              {restaurant.open_time && restaurant.close_time
+                ? `${restaurant.open_time.slice(0, 5)}–${restaurant.close_time.slice(0, 5)}`
                 : "24/7"}
             </span>
-            <span>Yetkazib berish: {formatPrice(selectedRestaurant.delivery_fee)}</span>
-            {selectedRestaurant.min_order_amount > 0 && (
-              <span>Min: {formatPrice(selectedRestaurant.min_order_amount)}</span>
+            <span className="hero-pill">
+              <Truck size={13} />
+              {restaurant.delivery_fee > 0 ? formatPrice(restaurant.delivery_fee) : "Bepul"}
+            </span>
+            {restaurant.min_order_amount > 0 && (
+              <span className="hero-pill">
+                Min: {formatPrice(restaurant.min_order_amount)}
+              </span>
             )}
           </div>
         </div>
       )}
 
       <div className="search-box">
-        <Search size={16} />
+        <Search size={17} />
         <input
           type="text"
-          placeholder="Taom qidirish..."
+          placeholder="Taom yoki ichimlik qidirish..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -146,8 +132,8 @@ export function MenuView({
         <div className="loading-box">Menyu yuklanmoqda...</div>
       ) : filteredCategories.length === 0 ? (
         <div className="empty-state">
-          <UtensilsCrossed size={36} />
-          <p>Mos mahsulot topilmadi.</p>
+          <UtensilsCrossed size={38} />
+          <p>Hozircha taomlar topilmadi.</p>
         </div>
       ) : (
         <div className="menu-sections">
@@ -159,18 +145,20 @@ export function MenuView({
                   const qty = cart[product.id]?.quantity ?? 0;
                   return (
                     <article key={product.id} className="product-card">
-                      {product.image_url ? (
-                        <img
-                          src={product.image_url}
-                          alt={product.name}
-                          className="product-img"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="product-img-placeholder">
-                          <UtensilsCrossed size={24} />
-                        </div>
-                      )}
+                      <div className="product-img-wrap">
+                        {product.image_url ? (
+                          <img
+                            src={product.image_url}
+                            alt={product.name}
+                            className="product-img"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="product-img-placeholder">
+                            <UtensilsCrossed size={28} />
+                          </div>
+                        )}
+                      </div>
                       <div className="product-body">
                         <div className="product-name">{product.name}</div>
                         {product.description && (
@@ -184,7 +172,7 @@ export function MenuView({
                               className="btn-add"
                               onClick={() => onAddToCart(product)}
                             >
-                              <Plus size={16} />
+                              <Plus size={15} />
                             </button>
                           ) : (
                             <div className="qty-control">
@@ -192,11 +180,11 @@ export function MenuView({
                                 type="button"
                                 onClick={() => onRemoveFromCart(product.id)}
                               >
-                                <Minus size={14} />
+                                <Minus size={13} />
                               </button>
                               <span>{qty}</span>
                               <button type="button" onClick={() => onAddToCart(product)}>
-                                <Plus size={14} />
+                                <Plus size={13} />
                               </button>
                             </div>
                           )}
@@ -215,9 +203,10 @@ export function MenuView({
         <button type="button" className="floating-cart-btn" onClick={onOpenCart}>
           <span className="floating-cart-left">
             <ShoppingBag size={18} />
-            <span>Savat ({cartSummary.count})</span>
+            <span>Savat</span>
+            <span className="cart-count-badge">{cartSummary.count} ta</span>
           </span>
-          <span className="floating-cart-price">{formatPrice(cartSummary.subtotal)}</span>
+          <span>{formatPrice(cartSummary.subtotal)}</span>
         </button>
       )}
     </div>
