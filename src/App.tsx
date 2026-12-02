@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Shield, User as UserIcon, UtensilsCrossed } from "lucide-react";
 import { api, ApiError, getStoredToken, setStoredToken } from "./api";
 import { AdminView } from "./components/AdminView";
 import { CartModal } from "./components/CartModal";
 import { MenuView } from "./components/MenuView";
 import { OrdersView } from "./components/OrdersView";
 import { ProfileView } from "./components/ProfileView";
-import { getInitData, initTelegramApp, triggerHaptic } from "./telegram";
+import {
+  getCurrentTheme,
+  getInitData,
+  initTelegramApp,
+  toggleAppTheme,
+  triggerHaptic,
+} from "./telegram";
 import type { Address, CartItem, MenuCategory, Order, Product, Restaurant, User } from "./types";
 
 type Tab = "menu" | "orders" | "profile" | "admin";
 
 export function App() {
   const [tab, setTab] = useState<Tab>("menu");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [user, setUser] = useState<User | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -77,9 +83,19 @@ export function App() {
 
   useEffect(() => {
     initTelegramApp();
+    setTheme(getCurrentTheme());
     void bootstrapAuth();
     void loadRestaurantAndMenu();
   }, [bootstrapAuth, loadRestaurantAndMenu]);
+
+  const handleToggleTheme = () => {
+    setTheme(toggleAppTheme());
+  };
+
+  const handleSwitchTab = (next: Tab) => {
+    triggerHaptic("light");
+    setTab(next);
+  };
 
   const handleAddToCart = (product: Product) => {
     triggerHaptic("light");
@@ -130,10 +146,14 @@ export function App() {
   };
 
   return (
-    <div className="app-shell">
-      {authError && <div className="top-alert">{authError}</div>}
+    <div className="min-h-screen w-full max-w-[430px] mx-auto bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background flex flex-col pb-28 relative">
+      {authError && (
+        <div className="bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container px-4 py-2.5 text-[13px] font-medium text-center">
+          {authError}
+        </div>
+      )}
 
-      <main className="app-main">
+      <main className="px-4 pt-2 pb-6 flex-1">
         {tab === "menu" && (
           <MenuView
             restaurant={restaurant}
@@ -143,6 +163,8 @@ export function App() {
             onAddToCart={handleAddToCart}
             onRemoveFromCart={handleRemoveFromCart}
             onOpenCart={() => setCartOpen(true)}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
           />
         )}
 
@@ -184,41 +206,63 @@ export function App() {
         onOrderCreated={handleOrderCreated}
       />
 
-      <nav className={`bottom-nav ${user?.role === "ADMIN" ? "bottom-nav-4" : ""}`}>
-        <button
-          type="button"
-          className={tab === "menu" ? "active" : ""}
-          onClick={() => setTab("menu")}
-        >
-          <UtensilsCrossed size={20} />
-          <span>Menyu</span>
-        </button>
-        <button
-          type="button"
-          className={tab === "orders" ? "active" : ""}
-          onClick={() => setTab("orders")}
-        >
-          <ClipboardList size={20} />
-          <span>Buyurtmalar</span>
-        </button>
-        <button
-          type="button"
-          className={tab === "profile" ? "active" : ""}
-          onClick={() => setTab("profile")}
-        >
-          <UserIcon size={20} />
-          <span>Profil</span>
-        </button>
-        {user?.role === "ADMIN" && (
+      {/* Bottom Navigation */}
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border-t border-light-outline-variant/60 dark:border-dark-outline-variant/50 z-40">
+        <div className={`grid h-16 ${user?.role === "ADMIN" ? "grid-cols-4" : "grid-cols-3"}`}>
           <button
             type="button"
-            className={tab === "admin" ? "active" : ""}
-            onClick={() => setTab("admin")}
+            onClick={() => handleSwitchTab("menu")}
+            className={`btn-press flex flex-col items-center justify-center gap-0.5 ${
+              tab === "menu"
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
           >
-            <Shield size={20} />
-            <span>Admin</span>
+            <span className="material-symbols-outlined text-[22px]">restaurant</span>
+            <span className="text-[11px] font-semibold">Menyu</span>
           </button>
-        )}
+
+          <button
+            type="button"
+            onClick={() => handleSwitchTab("orders")}
+            className={`btn-press flex flex-col items-center justify-center gap-0.5 ${
+              tab === "orders"
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[22px]">receipt_long</span>
+            <span className="text-[11px] font-semibold">Buyurtmalar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSwitchTab("profile")}
+            className={`btn-press flex flex-col items-center justify-center gap-0.5 ${
+              tab === "profile"
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[22px]">person</span>
+            <span className="text-[11px] font-semibold">Profil</span>
+          </button>
+
+          {user?.role === "ADMIN" && (
+            <button
+              type="button"
+              onClick={() => handleSwitchTab("admin")}
+              className={`btn-press flex flex-col items-center justify-center gap-0.5 ${
+                tab === "admin"
+                  ? "text-light-primary dark:text-dark-primary"
+                  : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[22px]">admin_panel_settings</span>
+              <span className="text-[11px] font-semibold">Admin</span>
+            </button>
+          )}
+        </div>
       </nav>
     </div>
   );
